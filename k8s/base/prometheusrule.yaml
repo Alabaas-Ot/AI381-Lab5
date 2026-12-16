@@ -1,0 +1,37 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: churn-api-slo
+  namespace: churn
+  labels:
+    release: monitoring
+spec:
+  groups:
+    - name: churn-api-slo
+      rules:
+        - alert: ChurnPredictionSuccessRateLow
+          expr: |
+            (
+              sum(rate(http_requests_total{path="/predict",status="200"}[5m]))
+              /
+              clamp_min(sum(rate(http_requests_total{path="/predict"}[5m])), 0.000001)
+            ) < 0.99
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Prediction success rate below 99%"
+            description: "The /predict success rate has remained below the 99% SLO for 5 minutes."
+
+        - alert: ChurnPredictionP95LatencyHigh
+          expr: |
+            histogram_quantile(
+              0.95,
+              sum(rate(http_request_duration_seconds_bucket{path="/predict"}[5m])) by (le)
+            ) > 0.3
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Prediction p95 latency above 300ms"
+            description: "The /predict p95 latency has remained above 300ms for 5 minutes."
